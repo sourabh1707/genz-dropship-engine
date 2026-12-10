@@ -90,9 +90,9 @@ The admin dashboard includes a read-only AliExpress Dropshipper research panel:
 
 ### Additional setup
 
-Run `migrations/0002_create_supplier_products.sql` in the same D1 SQL Console.
+Run `migrations/0002_create_supplier_products.sql` and `migrations/0003_create_aliexpress_oauth.sql` in the same D1 SQL Console. The third migration creates one-time OAuth state storage and the encrypted token record.
 
-Add Cloudflare Worker Secrets `ALIEXPRESS_APP_KEY`, `ALIEXPRESS_APP_SECRET`, and `ALIEXPRESS_TOKEN_ENCRYPTION_KEY`. Generate the encryption key as 32 random bytes encoded as 64 hexadecimal characters (for example, `openssl rand -hex 32`). Do not share it or commit it. The admin dashboard has a **Connect AliExpress** button that starts server-side OAuth. Access and refresh tokens are encrypted with AES-GCM before being stored in D1. `ALIEXPRESS_SESSION` is no longer manually configured.
+Add Cloudflare Worker Secrets `ALIEXPRESS_APP_KEY`, `ALIEXPRESS_APP_SECRET`, and `ALIEXPRESS_TOKEN_ENCRYPTION_KEY`. Generate the encryption key as 32 random bytes encoded as 64 hexadecimal characters (for example, on Windows PowerShell: `$bytes = New-Object byte[] 32; $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); [BitConverter]::ToString($bytes).Replace('-', '').ToLower()`). Do not share it or commit it. The admin dashboard has a **Connect AliExpress** button that starts server-side OAuth. Access and refresh tokens are encrypted with AES-GCM before being stored in D1. `ALIEXPRESS_SESSION` is no longer manually configured.
 
 OAuth uses the AliExpress overseas authorization endpoint and signed IOP token endpoints under `https://api-sg.aliexpress.com/rest`. Product research API calls remain a separate adapter and must be validated against the exact Dropshipping API permission group and method documentation before treating product-feed results as production-ready.
 
