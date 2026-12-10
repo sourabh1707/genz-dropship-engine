@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local development.
+# Never commit real credentials or tokens.
+ALIEXPRESS_APP_KEY=
+ALIEXPRESS_APP_SECRET=
+ALIEXPRESS_ACCESS_TOKEN=
