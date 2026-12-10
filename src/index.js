@@ -93,7 +93,7 @@ export default {
           return json({ ok: false, error: "Configure ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET and ALIEXPRESS_TOKEN_ENCRYPTION_KEY Worker secrets first." }, 503);
         }
         const stateBytes = crypto.getRandomValues(new Uint8Array(32));
-        const state = btoa(String.fromCharCode(...stateBytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+        const state = btoa(String.fromCharCode(...stateBytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
         const stateHash = await hashState(state);
         const now = Math.floor(Date.now() / 1000);
         await env.DB.prepare("DELETE FROM aliexpress_oauth_states WHERE expires_at <= ?").bind(now).run();
