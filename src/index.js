@@ -5,14 +5,13 @@ import defaultProducts from "../config/products.json";
  * Product landing pages + token-protected admin API.
  *
  * Required Cloudflare bindings:
- * - PRODUCTS_KV: KV namespace binding used to persist the editable catalogue.
+ * - DB: Cloudflare D1 database binding used to persist the editable catalogue.
  * - ADMIN_TOKEN: Worker secret used by the admin API.
  *
  * AliExpress API operations remain disabled until exact current API docs,
  * app scopes, authorization and signing requirements are confirmed.
  */
 
-const PRODUCTS_KEY = "catalog:v1";
 
 export default {
   async fetch(request, env) {
@@ -42,10 +41,10 @@ export default {
       if (!authorized(request, env)) {
         return json({ ok: false, error: "Unauthorized" }, 401);
       }
-      if (!env.PRODUCTS_KV) {
+      if (!env.DB) {
         return json({
           ok: false,
-          error: "Product storage is not configured. Bind a Cloudflare KV namespace as PRODUCTS_KV."
+          error: "Product database is not configured. Create a Cloudflare D1 database and bind it to this Worker as DB."
         }, 503);
       }
 
@@ -62,7 +61,7 @@ export default {
         }
         const validation = validateProducts(body?.products);
         if (!validation.ok) return json(validation, 400);
-        await env.PRODUCTS_KV.put(PRODUCTS_KEY, JSON.stringify(validation.products));
+        await saveProducts(env.DB, validation.products);
         return json({ ok: true, count: validation.products.length, products: validation.products });
       }
 
@@ -74,7 +73,7 @@ export default {
         ok: true,
         service: "genz-dropship-engine",
         version: "0.3.0",
-        productStorage: env.PRODUCTS_KV ? "configured" : "not_configured",
+        productStorage: env.DB ? "d1_configured" : "not_configured",
         adminToken: env.ADMIN_TOKEN ? "configured" : "not_configured",
         callbackPath: "/aliexpress/callback"
       });
@@ -92,11 +91,35 @@ export default {
 };
 
 async function loadProducts(env) {
-  if (env.PRODUCTS_KV) {
-    const stored = await env.PRODUCTS_KV.get(PRODUCTS_KEY, "json");
-    if (Array.isArray(stored)) return stored;
+  if (!env.DB) return defaultProducts;
+  const result = await env.DB.prepare(
+    "SELECT slug, title, subtitle, description, price, currency, image, active, button_text AS buttonText, updated_at AS updatedAt FROM products ORDER BY updated_at DESC"
+  ).all();
+  if (!result.success) throw new Error("Unable to read product catalogue from D1.");
+  if (!result.results?.length) return defaultProducts;
+  return result.results.map((row) => ({
+    ...row,
+    price: Number(row.price),
+    active: Boolean(row.active)
+  }));
+}
+
+async function saveProducts(db, products) {
+  const statements = [
+    db.prepare("DELETE FROM products")
+  ];
+  for (const p of products) {
+    statements.push(db.prepare(
+      "INSERT INTO products (slug, title, subtitle, description, price, currency, image, active, button_text, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(
+      p.slug, p.title, p.subtitle, p.description, p.price, p.currency,
+      p.image, p.active ? 1 : 0, p.buttonText, p.updatedAt
+    ));
   }
-  return defaultProducts;
+  const results = await db.batch(statements);
+  if (results.some((result) => !result.success)) {
+    throw new Error("Unable to save product catalogue to D1.");
+  }
 }
 
 function authorized(request, env) {
@@ -208,11 +231,11 @@ const $=id=>document.getElementById(id);
 function message(text,kind=''){const n=$('notice');n.textContent=text;n.className='notice '+kind;}
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{'content-type':'application/json','authorization':'Bearer '+token,...options.headers}});const data=await response.json();if(!response.ok)throw new Error(data.error||'Request failed');return data;}
 $('loginBtn').addEventListener('click',async()=>{token=$('token').value.trim();if(!token){$('loginMsg').textContent='Enter your token.';return;}try{await load();$('login').classList.add('hidden');$('dashboard').classList.remove('hidden');}catch(e){$('loginMsg').textContent=e.message;token='';}});
-async function load(){const data=await api('/api/admin/products');products=data.products||[];render();message('Catalogue loaded. Changes are saved to Cloudflare KV.','success');}
+async function load(){const data=await api('/api/admin/products');products=data.products||[];render();message('Catalogue loaded. Changes are saved to Cloudflare D1.','success');}
 function render(){ $('count').textContent=products.length+' products';const body=$('rows');body.innerHTML='';if(!products.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=5;td.textContent='No products yet. Add your first product.';tr.append(td);body.append(tr);return;}for(const p of products){const tr=document.createElement('tr');const name=document.createElement('td');name.textContent=p.title+' · '+p.slug;const price=document.createElement('td');price.textContent=new Intl.NumberFormat(undefined,{style:'currency',currency:p.currency||'GBP'}).format(p.price);const status=document.createElement('td');status.textContent=p.active?'Active':'Draft';status.className=p.active?'success':'muted';const page=document.createElement('td');if(p.active){const a=document.createElement('a');a.href='/p/'+encodeURIComponent(p.slug);a.target='_blank';a.textContent='Open';page.append(a);}else page.textContent='—';const actions=document.createElement('td');const edit=document.createElement('button');edit.className='secondary';edit.textContent='Edit';edit.addEventListener('click',()=>editProduct(p.slug));const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=p.active?'Unpublish':'Publish';toggle.addEventListener('click',()=>toggleProduct(p.slug));actions.append(edit,toggle);tr.append(name,price,status,page,actions);body.append(tr);}}
 function openEditor(p=null){editing=p?.slug||null;$('formTitle').textContent=p?'Edit product':'Add product';$('slug').value=p?.slug||'';$('slug').disabled=Boolean(p);$('title').value=p?.title||'';$('price').value=p?.price??19.99;$('currency').value=p?.currency||'GBP';$('subtitle').value=p?.subtitle||'';$('image').value=p?.image||'';$('description').value=p?.description||'';$('buttonText').value=p?.buttonText||'Coming soon';$('active').value=String(Boolean(p?.active));$('editor').classList.remove('hidden');$('editor').scrollIntoView({behavior:'smooth'});}
 function editProduct(slug){openEditor(products.find(p=>p.slug===slug));}
-async function save(){try{await api('/api/admin/products',{method:'PUT',body:JSON.stringify({products})});await load();message('Product catalogue saved.','success');}catch(e){message(e.message,'error');}}
+async function save(){try{await api('/api/admin/products',{method:'PUT',body:JSON.stringify({products})});await load();message('Product catalogue saved to D1.','success');}catch(e){message(e.message,'error');}}
 async function toggleProduct(slug){products=products.map(p=>p.slug===slug?{...p,active:!p.active}:p);await save();}
 $('new').addEventListener('click',()=>openEditor());$('refresh').addEventListener('click',()=>load().catch(e=>message(e.message,'error')));
 $('cancel').addEventListener('click',()=>$('editor').classList.add('hidden'));$('cancel2').addEventListener('click',()=>$('editor').classList.add('hidden'));
