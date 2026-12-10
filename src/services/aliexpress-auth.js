@@ -38,7 +38,7 @@ export async function getStoredTokenStatus(env) {
   const row = await env.DB.prepare("SELECT access_expires_at, refresh_expires_at, seller_id, account FROM aliexpress_oauth_tokens WHERE id = 1").first();
   if (!row) return { connected: false, reason: "AliExpress account not connected yet." };
   return {
-    connected: Number(row.access_expires_at) > Math.floor(Date.now() / 1000),
+    connected: Number(row.access_expires_at) > Math.floor(Date.now() / 1000) || Number(row.refresh_expires_at) > Math.floor(Date.now() / 1000),
     accessExpiresAt: Number(row.access_expires_at) || 0,
     refreshExpiresAt: Number(row.refresh_expires_at) || 0,
     sellerId: row.seller_id || "",
@@ -104,7 +104,7 @@ async function signIop(apiPath, params, secret) {
 
 function unwrapTokenResponse(data) {
   let token = data;
-  for (const key of ["aliexpress_top_auth_token_create_response", "response", "result"]) {
+  for (const key of ["aliexpress_top_auth_token_create_response", "aliexpress_top_auth_token_refresh_response", "response", "result"]) {
     if (token && token[key] && typeof token[key] === "object") token = token[key];
   }
   if (!token?.access_token) throw new Error("AliExpress response did not contain access_token. Check app status, callback and API permission.");
