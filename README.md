@@ -1,98 +1,70 @@
 # GenZ Dropship Engine
 
-A Cloudflare Workers-based backend for a JSON-driven dropshipping storefront.
-The architecture is intended to remain supplier-independent, with AliExpress
-as the first connector candidate.
+A Cloudflare Worker-powered product testing platform with JSON-configured product pages and an admin dashboard.
 
-## Current status
+## Features
 
-- Worker health endpoint: `GET /health`
-- AliExpress callback route scaffold: `GET /aliexpress/callback`
-- OAuth token exchange: not implemented yet
-- Product search, freight, inventory, order placement and tracking: not implemented yet
+- Public homepage: `/`
+- Product pages: `/p/<slug>`
+- Admin dashboard: `/admin`
+- Public active catalogue API: `GET /api/catalog`
+- Protected product management API: `GET/PUT /api/admin/products`
+- Health endpoint: `/health`
+- AliExpress callback scaffold: `/aliexpress/callback`
 
-The SDK request classes seen in the supplied Java SDK are evidence of API
-interfaces in that SDK; they do not prove that this app has permission to call
-those operations. Verify the approved app's API permissions and current
-authorization/signing documentation before implementing calls.
+## Required Cloudflare setup
+
+The dashboard requires two runtime configuration items:
+
+1. **KV namespace binding**
+   - Create a Cloudflare Workers KV namespace, e.g. `GENZ_PRODUCTS`.
+   - Open this Worker → Settings → Bindings → Add → KV namespace.
+   - Variable name: `PRODUCTS_KV`.
+   - Select the namespace you created.
+2. **Worker Secret**
+   - Add a secret named `ADMIN_TOKEN`.
+   - Use a long, unique random value (at least 32 characters).
+   - Do not put this value in GitHub or share it in chat.
+
+The Worker uses the KV namespace to persist catalogue changes. The JSON file at `config/products.json` is the initial fallback catalogue until KV has a saved catalogue.
+
+## Admin use
+
+1. Open `/admin`.
+2. Enter the `ADMIN_TOKEN` value.
+3. Add, edit, publish or unpublish products.
+4. Changes are saved to the Cloudflare KV namespace.
+5. Each active product is available at `/p/<slug>`.
+
+## Product JSON fields
+
+- `slug`: unique lowercase URL slug
+- `title`: product title
+- `subtitle`: short supporting line
+- `description`: product description
+- `price`: selling price
+- `currency`: GBP, INR, USD or EUR
+- `image`: optional HTTP(S) image URL
+- `active`: whether the product page is publicly listed
+- `buttonText`: non-transactional CTA text until checkout is implemented
 
 ## Local development
-
-Requirements: Node.js and npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Test:
-- `http://localhost:8787/health`
-- `http://localhost:8787/aliexpress/callback`
+For local admin testing, configure `PRODUCTS_KV` with a local KV namespace and set `ADMIN_TOKEN` in `.dev.vars`. Never commit real secrets.
 
-## Cloudflare Git deployment
+## AliExpress status
 
-Connect this repository to the existing Cloudflare Worker through the Workers
-& Pages Git integration.
+The callback route is a routing scaffold only. OAuth token exchange, product search, freight, inventory, order placement and tracking are not implemented. Confirm current API documentation, app scopes and test/production access before enabling supplier calls.
 
-Recommended project settings:
+## Security
 
-- Repository: `sourabh1707/genz-dropship-engine`
-- Production branch: `main`
-- Root directory: repository root
-- Build command: `npm install`
-- Deploy command: `npx wrangler deploy`
-- Preview command: `npx wrangler dev`
-
-The repository's `wrangler.toml` defines the Worker entry point. After Git
-integration is active, commits pushed to the configured production branch
-should trigger Cloudflare deployments. Confirm deployment status in the
-Cloudflare dashboard after each push.
-
-For a manual deployment:
-
-```bash
-npx wrangler login
-npm run deploy
-```
-
-Worker URL:
-`https://genz-dropship-engine.<your-subdomain>.workers.dev`
-
-Callback URL:
-`https://genz-dropship-engine.<your-subdomain>.workers.dev/aliexpress/callback`
-
-Register the callback URL only after the Worker is deployed and the route has
-been tested. Use the exact URL shown by Cloudflare.
-
-## Secrets
-
-Store production credentials with Cloudflare Worker Secrets, not in Git:
-
-```bash
-npx wrangler secret put ALIEXPRESS_APP_KEY
-npx wrangler secret put ALIEXPRESS_APP_SECRET
-npx wrangler secret put ALIEXPRESS_ACCESS_TOKEN
-```
-
-Do not paste secrets into chat, source files, `.toml`, or GitHub.
-
-## Planned implementation
-
-1. Confirm AliExpress app authorization flow, scopes, signing rules and callback parameters.
-2. Implement OAuth state validation and token exchange.
-3. Add product search/details, inventory and freight query.
-4. Normalize supplier products into our own JSON catalogue.
-5. Add checkout/order creation only after shipping, payment and compliance checks.
-6. Add tracking webhooks/polling and order status management.
-
-## Security notes
-
-- Never expose supplier credentials to browser code.
-- Validate webhook signatures where the provider supports them.
-- Validate callback state and prevent replay before exchanging authorization codes.
-- Do not automatically place paid orders until the customer payment and supplier order flow are verified.
-
-## Deployment trigger
-
-Deployment trigger commit: 2026-12-10. This documentation-only change is intended
-to trigger the connected Cloudflare Workers Build on the `main` branch.
+- Keep AliExpress credentials and `ADMIN_TOKEN` in Cloudflare Worker Secrets.
+- Never expose secrets in browser code or GitHub.
+- Admin API requires a bearer token.
+- Validate product fields before writing to KV.
+- Do not accept customer payments or place supplier orders until those workflows are implemented and tested.
