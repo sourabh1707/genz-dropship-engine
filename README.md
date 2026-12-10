@@ -79,9 +79,36 @@ npm run dev
 
 For local development, configure a local D1 database binding named `DB` and set `ADMIN_TOKEN` in `.dev.vars`. Never commit real secrets.
 
-## AliExpress status
+## AliExpress read-only research integration
 
-The callback route is a routing scaffold only. OAuth token exchange, product search, freight, inventory, order placement and tracking are not implemented. Confirm current API documentation, app scopes and test/production access before enabling supplier calls.
+The admin dashboard includes a read-only AliExpress Dropshipper research panel:
+
+- Recommendation feed: `aliexpress.ds.recommend.feed.get`
+- Product detail lookup: `aliexpress.ds.product.get`
+- Buyer freight calculation: `aliexpress.logistics.buyer.freight.calculate`
+- Save selected feed candidates to the D1 `supplier_products` research table
+
+### Additional setup
+
+Run `migrations/0002_create_supplier_products.sql` in the same D1 SQL Console.
+
+Add a Cloudflare Worker Secret named `ALIEXPRESS_SESSION` containing the user-authorized AliExpress/TOP session key. App Key and App Secret alone do not satisfy methods marked as authorization-required. Do not put the session in GitHub or the browser.
+
+The API adapter currently uses TOP HMAC-SHA256 signing. AliExpress method-specific documentation and app configuration may impose a different accepted signing mode or gateway; verify with a real test request before relying on returned data. The configured endpoint defaults to `https://api.taobao.com/router/rest`; if AliExpress support specifies a different gateway, configure `ALIEXPRESS_API_ENDPOINT` as a Worker variable.
+
+The recommendation feed is a feed/bestseller interface, not a general keyword search. Category ID is optional. Feed data may include product ID, title, image, product URL, shop URL, seller/shop IDs, target price/currency, original price, discount, evaluation rate, latest sales volume, category, video URL and a ship-to-days field. The separate freight method can return service, freight amount/currency and estimated delivery window. A feed's ship-to-days value is not proof of a UK warehouse or a guaranteed delivery date.
+
+### Research API endpoints
+
+All endpoints below require the admin bearer token:
+
+- `GET /api/admin/aliexpress/status`
+- `POST /api/admin/aliexpress/feed`
+- `POST /api/admin/aliexpress/product`
+- `POST /api/admin/aliexpress/freight`
+- `POST /api/admin/aliexpress/save`
+
+No AliExpress order placement, checkout, payment or fulfilment automation is enabled. OAuth code exchange remains a separate step and the callback page is still a diagnostic scaffold.
 
 ## Security
 
