@@ -1,3 +1,5 @@
+import { getStoredAccessToken } from "./aliexpress-auth.js";
+
 const DEFAULT_ENDPOINT = "https://api.taobao.com/router/rest";
 
 /**
@@ -9,7 +11,7 @@ const DEFAULT_ENDPOINT = "https://api.taobao.com/router/rest";
  * procedure. The app's actual API permission and session must be verified.
  */
 export function aliexpressConfigured(env) {
-  return Boolean(env.ALIEXPRESS_APP_KEY && env.ALIEXPRESS_APP_SECRET && env.ALIEXPRESS_SESSION);
+  return Boolean(env.ALIEXPRESS_APP_KEY && env.ALIEXPRESS_APP_SECRET && env.DB && env.ALIEXPRESS_TOKEN_ENCRYPTION_KEY);
 }
 
 export async function recommendFeed(env, input = {}) {
@@ -79,12 +81,13 @@ export async function freightQuote(env, input = {}) {
 
 async function callTop(env, method, businessParams) {
   if (!aliexpressConfigured(env)) {
-    throw new Error("AliExpress credentials are incomplete. Configure ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET and ALIEXPRESS_SESSION as Worker secrets.");
+    throw new Error("AliExpress is not connected. Configure App Key, App Secret and token encryption key, then use Connect AliExpress in Admin.");
   }
+  const session = await getStoredAccessToken(env);
   const params = {
     method,
     app_key: env.ALIEXPRESS_APP_KEY,
-    session: env.ALIEXPRESS_SESSION,
+    session,
     timestamp: topTimestamp(),
     format: "json",
     v: "2.0",
