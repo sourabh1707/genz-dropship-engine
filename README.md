@@ -1,6 +1,6 @@
 # GenZ Dropship Engine
 
-A Cloudflare Worker-powered product testing platform with JSON-configured product pages and an admin dashboard.
+A Cloudflare Worker-powered product testing platform with editable product landing pages and an admin dashboard.
 
 ## Features
 
@@ -14,29 +14,51 @@ A Cloudflare Worker-powered product testing platform with JSON-configured produc
 
 ## Required Cloudflare setup
 
-The dashboard requires two runtime configuration items:
+### 1. Create the D1 database
 
-1. **KV namespace binding**
-   - Create a Cloudflare Workers KV namespace, e.g. `GENZ_PRODUCTS`.
-   - Open this Worker → Settings → Bindings → Add → KV namespace.
-   - Variable name: `PRODUCTS_KV`.
-   - Select the namespace you created.
-2. **Worker Secret**
-   - Add a secret named `ADMIN_TOKEN`.
-   - Use a long, unique random value (at least 32 characters).
-   - Do not put this value in GitHub or share it in chat.
+In Cloudflare Dashboard, open **Workers & Pages → Storage & Databases → D1 SQL Database** (or **Storage & Databases → D1**), then create a database named:
 
-The Worker uses the KV namespace to persist catalogue changes. The JSON file at `config/products.json` is the initial fallback catalogue until KV has a saved catalogue.
+`GENZ_PRODUCTS_DB`
+
+### 2. Create the products table
+
+Open the new D1 database's SQL Console and run the SQL in:
+
+`migrations/0001_create_products.sql`
+
+This creates the `products` table and its active-products index.
+
+### 3. Bind D1 to the Worker
+
+Open **Workers & Pages → genz-dropship-engine → Settings → Bindings → Add → D1 database**.
+
+Set:
+
+- Variable name: `DB`
+- D1 database: `GENZ_PRODUCTS_DB`
+
+Save the binding and deploy the Worker.
+
+### 4. Add the admin secret
+
+Under **Settings → Variables and Secrets**, add a Worker Secret:
+
+- Name: `ADMIN_TOKEN`
+- Value: a unique, randomly generated password of at least 32 characters.
+
+Do not put this value in GitHub, source code, or chat.
 
 ## Admin use
 
 1. Open `/admin`.
 2. Enter the `ADMIN_TOKEN` value.
 3. Add, edit, publish or unpublish products.
-4. Changes are saved to the Cloudflare KV namespace.
+4. Changes are saved in the D1 `products` table.
 5. Each active product is available at `/p/<slug>`.
 
-## Product JSON fields
+The starter catalogue in `config/products.json` is used as a fallback when the D1 table is empty. The first successful save through the dashboard persists the catalogue in D1.
+
+## Product fields
 
 - `slug`: unique lowercase URL slug
 - `title`: product title
@@ -55,7 +77,7 @@ npm install
 npm run dev
 ```
 
-For local admin testing, configure `PRODUCTS_KV` with a local KV namespace and set `ADMIN_TOKEN` in `.dev.vars`. Never commit real secrets.
+For local development, configure a local D1 database binding named `DB` and set `ADMIN_TOKEN` in `.dev.vars`. Never commit real secrets.
 
 ## AliExpress status
 
@@ -66,5 +88,5 @@ The callback route is a routing scaffold only. OAuth token exchange, product sea
 - Keep AliExpress credentials and `ADMIN_TOKEN` in Cloudflare Worker Secrets.
 - Never expose secrets in browser code or GitHub.
 - Admin API requires a bearer token.
-- Validate product fields before writing to KV.
+- Validate product fields before writing to D1.
 - Do not accept customer payments or place supplier orders until those workflows are implemented and tested.
