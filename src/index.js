@@ -1,4 +1,5 @@
 import defaultProducts from "../config/products.json";
+import { aliexpressConfigured, recommendFeed, productDetails, freightQuote } from "./services/aliexpress.js";
 
 /**
  * GenZ Dropship Engine
@@ -66,6 +67,44 @@ export default {
       }
 
       return json({ ok: false, error: "Method not allowed" }, 405);
+    }
+
+    if (url.pathname.startsWith("/api/admin/aliexpress/")) {
+      if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
+      if (request.method === "GET" && url.pathname === "/api/admin/aliexpress/status") {
+        return json({
+          ok: true,
+          configured: aliexpressConfigured(env),
+          credentials: {
+            appKey: Boolean(env.ALIEXPRESS_APP_KEY),
+            appSecret: Boolean(env.ALIEXPRESS_APP_SECRET),
+            session: Boolean(env.ALIEXPRESS_SESSION)
+          },
+          requiredSecrets: ["ALIEXPRESS_APP_KEY", "ALIEXPRESS_APP_SECRET", "ALIEXPRESS_SESSION"],
+          note: "App Key and App Secret are already configured. A user-authorized AliExpress Session is also required for these documented Dropshipper methods."
+        });
+      }
+      if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ ok: false, error: "Request body must be valid JSON." }, 400); }
+      try {
+        if (url.pathname === "/api/admin/aliexpress/feed") {
+          const result = await recommendFeed(env, body);
+          return json({ ok: true, ...result });
+        }
+        if (url.pathname === "/api/admin/aliexpress/product") {
+          const result = await productDetails(env, body.productId, body);
+          return json({ ok: true, ...result });
+        }
+        if (url.pathname === "/api/admin/aliexpress/freight") {
+          const result = await freightQuote(env, body);
+          return json({ ok: true, ...result });
+        }
+        return json({ ok: false, error: "AliExpress endpoint not found" }, 404);
+      } catch (error) {
+        return json({ ok: false, error: String(error?.message || "AliExpress request failed") }, 502);
+      }
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
