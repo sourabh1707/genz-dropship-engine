@@ -1,5 +1,6 @@
 import defaultProducts from "../config/products.json";
-import { aliexpressConfigured, recommendFeed, productDetails, freightQuote } from "./services/aliexpress.js";
+import { recommendFeed, productDetails, freightQuote } from "./services/aliexpress.js";
+import { makeAuthorizeUrl, hashState, exchangeCodeAndStore, getStoredTokenStatus } from "./services/aliexpress-auth.js";
 
 /**
  * GenZ Dropship Engine
@@ -72,17 +73,33 @@ export default {
     if (url.pathname.startsWith("/api/admin/aliexpress/")) {
       if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
       if (request.method === "GET" && url.pathname === "/api/admin/aliexpress/status") {
+        const tokenStatus = await getStoredTokenStatus(env);
         return json({
           ok: true,
-          configured: aliexpressConfigured(env),
+          configured: tokenStatus.connected,
+          connected: tokenStatus.connected,
           credentials: {
             appKey: Boolean(env.ALIEXPRESS_APP_KEY),
             appSecret: Boolean(env.ALIEXPRESS_APP_SECRET),
-            session: Boolean(env.ALIEXPRESS_SESSION)
+            encryptionKey: Boolean(env.ALIEXPRESS_TOKEN_ENCRYPTION_KEY)
           },
-          requiredSecrets: ["ALIEXPRESS_APP_KEY", "ALIEXPRESS_APP_SECRET", "ALIEXPRESS_SESSION"],
-          note: "App Key and App Secret are already configured. A user-authorized AliExpress Session is also required for these documented Dropshipper methods."
+          token: tokenStatus,
+          requiredSecrets: ["ALIEXPRESS_APP_KEY", "ALIEXPRESS_APP_SECRET", "ALIEXPRESS_TOKEN_ENCRYPTION_KEY"]
         });
+      }
+      if (request.method === "GET" && url.pathname === "/api/admin/aliexpress/connect") {
+        if (!env.DB) return json({ ok: false, error: "D1 binding DB is not configured." }, 503);
+        if (!env.ALIEXPRESS_APP_KEY || !env.ALIEXPRESS_APP_SECRET || !env.ALIEXPRESS_TOKEN_ENCRYPTION_KEY) {
+          return json({ ok: false, error: "Configure ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET and ALIEXPRESS_TOKEN_ENCRYPTION_KEY Worker secrets first." }, 503);
+        }
+        const stateBytes = crypto.getRandomValues(new Uint8Array(32));
+        const state = btoa(String.fromCharCode(...stateBytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+        const stateHash = await hashState(state);
+        const now = Math.floor(Date.now() / 1000);
+        await env.DB.prepare("DELETE FROM aliexpress_oauth_states WHERE expires_at <= ?").bind(now).run();
+        await env.DB.prepare("INSERT INTO aliexpress_oauth_states (state_hash, expires_at, created_at) VALUES (?, ?, ?)").bind(stateHash, now + 600, new Date().toISOString()).run();
+        const redirectUri = new URL("/aliexpress/callback", url.origin).toString();
+        return json({ ok: true, authorizeUrl: makeAuthorizeUrl(env.ALIEXPRESS_APP_KEY, redirectUri, state) });
       }
       if (request.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);
       let body;
@@ -137,10 +154,23 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/aliexpress/callback") {
-      const hasCode = ["code", "auth_code", "authorization_code"]
-        .some((key) => url.searchParams.has(key));
-      const hasState = url.searchParams.has("state");
-      return html(callbackPage({ hasCode, hasState }));
+      const providerError = url.searchParams.get("error_description") || url.searchParams.get("error");
+      if (providerError) return html(callbackPage({ error: "AliExpress authorization was not completed: " + providerError.slice(0, 240) }), 400);
+      const code = url.searchParams.get("code") || url.searchParams.get("auth_code") || url.searchParams.get("authorization_code");
+      const state = url.searchParams.get("state");
+      if (!code || !state) return html(callbackPage({ error: "Callback is missing the authorization code or state. Start again from the admin dashboard." }), 400);
+      if (!env.DB) return html(callbackPage({ error: "D1 database binding DB is not configured." }), 503);
+      try {
+        const stateHash = await hashState(state);
+        const now = Math.floor(Date.now() / 1000);
+        const saved = await env.DB.prepare("SELECT state_hash FROM aliexpress_oauth_states WHERE state_hash = ? AND expires_at > ?").bind(stateHash, now).first();
+        if (!saved) return html(callbackPage({ error: "Authorization state is invalid, expired or already used. Return to Admin and connect again." }), 400);
+        await env.DB.prepare("DELETE FROM aliexpress_oauth_states WHERE state_hash = ?").bind(stateHash).run();
+        const result = await exchangeCodeAndStore(env, code);
+        return html(callbackPage({ success: true, account: result.account, sellerId: result.sellerId, expiresIn: result.accessExpiresIn }));
+      } catch (error) {
+        return html(callbackPage({ error: String(error?.message || "AliExpress token exchange failed").slice(0, 320) }), 502);
+      }
     }
 
     return json({ ok: false, error: "Not found" }, 404);
@@ -326,6 +356,10 @@ function notFoundPage() {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product unavailable</title><style>${baseStyles}</style></head><body><main class="wrap"><h1>Product unavailable</h1><p class="muted">This product is not published or does not exist.</p><a href="/">Return home</a></main></body></html>`;
 }
 
-function callbackPage({ hasCode, hasState }) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenZ Dropship Engine</title><style>${baseStyles}</style></head><body><main class="wrap"><section class="panel"><h1>Callback endpoint reached.</h1><p>Authorization code detected: ${hasCode ? "Yes" : "No"}</p><p>State detected: ${hasState ? "Yes" : "No"}</p><p class="muted">Token exchange remains disabled until the exact approved AliExpress authorization flow is verified.</p></section></main></body></html>`;
+function callbackPage({ success = false, error = "", account = "", sellerId = "", expiresIn = 0 } = {}) {
+  const heading = success ? "AliExpress connected successfully" : "AliExpress connection needs attention";
+  const detail = success
+    ? "<p>Your authorization token has been encrypted and saved. You can close this tab and return to the GenZ admin dashboard.</p><p>Seller ID: " + escapeHtml(sellerId || "Not provided") + "</p><p>Account: " + escapeHtml(account || "Not provided") + "</p><p>Access token lifetime: " + Math.floor(Number(expiresIn) / 86400) + " days (as returned by AliExpress).</p>"
+    : "<p class='error'>" + escapeHtml(error || "Authorization could not be completed.") + "</p><p><a href='/admin'>Return to Admin</a> and try Connect AliExpress again.</p>";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AliExpress authorization · GenZ</title><style>${baseStyles}</style></head><body><main class="wrap"><section class="panel"><h1>${heading}</h1>${detail}<p><a href="/admin">Return to GenZ Admin</a></p></section></main></body></html>`;
 }
