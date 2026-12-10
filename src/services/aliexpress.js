@@ -5,7 +5,7 @@ const DEFAULT_ENDPOINT = "https://api.taobao.com/router/rest";
 /**
  * AliExpress AE-Dropshipper TOP API adapter.
  * Secrets required: ALIEXPRESS_APP_KEY, ALIEXPRESS_APP_SECRET,
- * ALIEXPRESS_SESSION. Never expose these values to browser code.
+ * OAuth access/refresh tokens are read from encrypted D1 storage; never expose them to browser code.
  *
  * TOP request signing follows the official parameter-sort + HMAC-SHA256
  * procedure. The app's actual API permission and session must be verified.
