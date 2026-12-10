@@ -10,7 +10,7 @@ A Cloudflare Worker-powered product testing platform with editable product landi
 - Public active catalogue API: `GET /api/catalog`
 - Protected product management API: `GET/PUT /api/admin/products`
 - Health endpoint: `/health`
-- AliExpress callback scaffold: `/aliexpress/callback`
+- AliExpress OAuth callback: `/aliexpress/callback`
 
 ## Required Cloudflare setup
 
@@ -92,9 +92,9 @@ The admin dashboard includes a read-only AliExpress Dropshipper research panel:
 
 Run `migrations/0002_create_supplier_products.sql` in the same D1 SQL Console.
 
-Add a Cloudflare Worker Secret named `ALIEXPRESS_SESSION` containing the user-authorized AliExpress/TOP session key. App Key and App Secret alone do not satisfy methods marked as authorization-required. Do not put the session in GitHub or the browser.
+Add Cloudflare Worker Secrets `ALIEXPRESS_APP_KEY`, `ALIEXPRESS_APP_SECRET`, and `ALIEXPRESS_TOKEN_ENCRYPTION_KEY`. Generate the encryption key as 32 random bytes encoded as 64 hexadecimal characters (for example, `openssl rand -hex 32`). Do not share it or commit it. The admin dashboard has a **Connect AliExpress** button that starts server-side OAuth. Access and refresh tokens are encrypted with AES-GCM before being stored in D1. `ALIEXPRESS_SESSION` is no longer manually configured.
 
-The API adapter currently uses TOP HMAC-SHA256 signing. AliExpress method-specific documentation and app configuration may impose a different accepted signing mode or gateway; verify with a real test request before relying on returned data. The configured endpoint defaults to `https://api.taobao.com/router/rest`; if AliExpress support specifies a different gateway, configure `ALIEXPRESS_API_ENDPOINT` as a Worker variable.
+OAuth uses the AliExpress overseas authorization endpoint and signed IOP token endpoints under `https://api-sg.aliexpress.com/rest`. Product research API calls remain a separate adapter and must be validated against the exact Dropshipping API permission group and method documentation before treating product-feed results as production-ready.
 
 The recommendation feed is a feed/bestseller interface, not a general keyword search. Category ID is optional. Feed data may include product ID, title, image, product URL, shop URL, seller/shop IDs, target price/currency, original price, discount, evaluation rate, latest sales volume, category, video URL and a ship-to-days field. The separate freight method can return service, freight amount/currency and estimated delivery window. A feed's ship-to-days value is not proof of a UK warehouse or a guaranteed delivery date.
 
@@ -108,7 +108,7 @@ All endpoints below require the admin bearer token:
 - `POST /api/admin/aliexpress/freight`
 - `POST /api/admin/aliexpress/save`
 
-No AliExpress order placement, checkout, payment or fulfilment automation is enabled. OAuth code exchange remains a separate step and the callback page is still a diagnostic scaffold.
+No AliExpress order placement, checkout, payment or fulfilment automation is enabled. Supplier order placement, payment and fulfilment automation are not enabled.
 
 ## Security
 
