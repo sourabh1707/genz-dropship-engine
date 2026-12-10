@@ -416,7 +416,6 @@ function callbackPage({ success = false, error = "", account = "", sellerId = ""
     : "<p class='error'>" + escapeHtml(error || "Authorization could not be completed.") + "</p><p><a href='/admin'>Return to Admin</a> and try Connect AliExpress again.</p>";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AliExpress authorization · GenZ</title><style>${baseStyles}</style></head><body><main class="wrap"><section class="panel"><h1>${heading}</h1>${detail}<p><a href="/admin">Return to GenZ Admin</a></p></section></main></body></html>`;
 }
-$('productForm').addEventListener('submit',async e=>{e.preventDefault();const item={slug:$('slug').value.trim().toLowerCase(),title:$('title').value.trim(),price:Number($('price').value),currency:$('currency').value,subtitle:$('subtitle').value.trim(),image:$('image').value.trim(),description:$('description').value.trim(),buttonText:$('buttonText').value.trim(),active:$('active').value==='true'};if(editing){products=products.map(p=>p.slug===editing?{...p,...item}:p);}else{if(products.some(p=>p.slug===item.slug)){message('That slug already exists.','error');return;}products.push(item);}await save();$('editor').classList.add('hidden');});
 </script></body></html>`;
 }
 
