@@ -1,0 +1,6 @@
+name = "genz-dropship-engine"
+main = "src/index.js"
+compatibility_date = "2026-12-10"
+
+[observability]
+enabled = true
