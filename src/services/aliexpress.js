@@ -1,6 +1,6 @@
 import { getStoredAccessToken } from "./aliexpress-auth.js";
 
-const DEFAULT_ENDPOINT = "https://api.taobao.com/router/rest";
+const DEFAULT_ENDPOINT = "https://eco.taobao.com/router/rest";
 
 /**
  * AliExpress AE-Dropshipper TOP API adapter.
@@ -142,6 +142,7 @@ function findProductList(result) {
   if (Array.isArray(result.product)) return result.product;
   if (result.products && Array.isArray(result.products.product)) return result.products.product;
   if (result.products && Array.isArray(result.products.product_d_t_o)) return result.products.product_d_t_o;
+  if (result.products && Array.isArray(result.products.integer)) return result.products.integer;
   return [];
 }
 
