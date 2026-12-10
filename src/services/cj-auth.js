@@ -43,6 +43,15 @@ export async function connectCjAndStore(env) {
   };
 }
 
+export async function getStoredCjAccessToken(env) {
+  if (!env.DB) throw new Error("D1 binding DB is not configured.");
+  if (!env.CJ_TOKEN_ENCRYPTION_KEY) throw new Error("CJ_TOKEN_ENCRYPTION_KEY is not configured.");
+  const row = await env.DB.prepare("SELECT access_token_ciphertext, access_expires_at FROM cj_api_tokens WHERE id = 1").first();
+  if (!row) throw new Error("CJ is not connected. Test the CJ API connection first.");
+  if (Number(row.access_expires_at) <= Math.floor(Date.now() / 1000)) throw new Error("CJ access token has expired. Reconnect CJ before searching products.");
+  return decrypt(env.CJ_TOKEN_ENCRYPTION_KEY, row.access_token_ciphertext);
+}
+
 export async function getCjStatus(env) {
   if (!env.DB) return { connected: false, reason: "D1 binding DB is not configured." };
   if (!env.CJ_API_KEY) return { connected: false, reason: "CJ_API_KEY is not configured." };
@@ -75,6 +84,15 @@ async function encrypt(secret, value) {
   let binary = "";
   for (const byte of combined) binary += String.fromCharCode(byte);
   return btoa(binary);
+}
+
+async function decrypt(secret, encoded) {
+  const key = await crypto.subtle.importKey("raw", parseKey(secret), "AES-GCM", false, ["decrypt"]);
+  const combined = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
+  const iv = combined.slice(0, 12);
+  const cipher = combined.slice(12);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+  return new TextDecoder().decode(plain);
 }
 
 function parseKey(value) {
