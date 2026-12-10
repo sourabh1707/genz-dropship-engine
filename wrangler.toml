@@ -2,5 +2,11 @@ name = "genz-dropship-engine"
 main = "src/index.js"
 compatibility_date = "2026-12-10"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "genz_products_db"
+database_id = "3a4e66d0-99a4-4b4e-b52f-5865e9f26c01"
+migrations_dir = "migrations"
+
 [observability]
 enabled = true
