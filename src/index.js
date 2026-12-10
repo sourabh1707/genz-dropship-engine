@@ -427,29 +427,6 @@ function callbackPage({ success = false, error = "", account = "", sellerId = ""
 }
 
 
-function productPage(product) {
-  const title = escapeHtml(product.title);
-  const subtitle = escapeHtml(product.subtitle || "");
-  const description = escapeHtml(product.description || "");
-  const image = safeImageUrl(product.image);
-  const price = new Intl.NumberFormat("en-GB", { style: "currency", currency: product.currency || "GBP" }).format(product.price);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · GenZ</title><style>${baseStyles}.product-wrap{max-width:900px;margin:35px auto;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}.heroimg{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:20px;background:#1b2740}.price{font-size:32px;font-weight:850;margin:18px 0}@media(max-width:700px){.product-wrap{grid-template-columns:1fr}}</style></head><body><main class="wrap"><header><div class="brand">✦ GenZ <span>Dropship Engine</span></div><a href="/">← All products</a></header><section class="product-wrap">${image ? `<img class="heroimg" src="${escapeHtml(image)}" alt="${title}">` : '<div class="heroimg"></div>'}<div><div class="eyebrow">Featured product</div><h1>${title}</h1><p class="muted">${subtitle}</p><div class="price">${price}</div><p>${description}</p><div class="notice">${escapeHtml(product.buttonText || "Coming soon")}. Checkout and supplier fulfilment are not enabled yet.</div></div></section></main></body></html>`;
-}
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
-}
-
-function notFoundPage() {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product unavailable</title><style>${baseStyles}</style></head><body><main class="wrap"><h1>Product unavailable</h1><p class="muted">This product is not published or does not exist.</p><a href="/">Return home</a></main></body></html>`;
-}
-
-function callbackPage({ success = false, error = "", account = "", sellerId = "", expiresIn = 0 } = {}) {
-  const heading = success ? "AliExpress connected successfully" : "AliExpress connection needs attention";
-  const detail = success
-    ? "<p>Your authorization token has been encrypted and saved. You can close this tab and return to the GenZ admin dashboard.</p><p>Seller ID: " + escapeHtml(sellerId || "Not provided") + "</p><p>Account: " + escapeHtml(account || "Not provided") + "</p><p>Access token lifetime: " + Math.floor(Number(expiresIn) / 86400) + " days (as returned by AliExpress).</p>"
-    : "<p class='error'>" + escapeHtml(error || "Authorization could not be completed.") + "</p><p><a href='/admin'>Return to Admin</a> and try Connect AliExpress again.</p>";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AliExpress authorization · GenZ</title><style>${baseStyles}</style></head><body><main class="wrap"><section class="panel"><h1>${heading}</h1>${detail}<p><a href="/admin">Return to GenZ Admin</a></p></section></main></body></html>`;
-}
 
 
