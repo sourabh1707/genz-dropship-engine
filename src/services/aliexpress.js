@@ -56,7 +56,7 @@ export async function productDetails(env, productId, options = {}) {
     product_id: String(productId),
     ship_to_country: String(options.country || "GB").toUpperCase(),
     target_currency: String(options.currency || "GBP").toUpperCase(),
-    target_language: "EN"
+    target_language: String(options.language || (String(options.country || "GB").toUpperCase() === "GB" ? "en_GB" : "en_US"))
   });
   return { source: "AliExpress product detail", productId: String(productId), raw };
 }
