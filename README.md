@@ -91,3 +91,8 @@ Do not paste secrets into chat, source files, `.toml`, or GitHub.
 - Validate webhook signatures where the provider supports them.
 - Validate callback state and prevent replay before exchanging authorization codes.
 - Do not automatically place paid orders until the customer payment and supplier order flow are verified.
+
+## Deployment trigger
+
+Deployment trigger commit: 2026-12-10. This documentation-only change is intended
+to trigger the connected Cloudflare Workers Build on the `main` branch.
