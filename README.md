@@ -29,7 +29,26 @@ Test:
 - `http://localhost:8787/health`
 - `http://localhost:8787/aliexpress/callback`
 
-## Cloudflare deployment
+## Cloudflare Git deployment
+
+Connect this repository to the existing Cloudflare Worker through the Workers
+& Pages Git integration.
+
+Recommended project settings:
+
+- Repository: `sourabh1707/genz-dropship-engine`
+- Production branch: `main`
+- Root directory: repository root
+- Build command: `npm install`
+- Deploy command: `npx wrangler deploy`
+- Preview command: `npx wrangler dev`
+
+The repository's `wrangler.toml` defines the Worker entry point. After Git
+integration is active, commits pushed to the configured production branch
+should trigger Cloudflare deployments. Confirm deployment status in the
+Cloudflare dashboard after each push.
+
+For a manual deployment:
 
 ```bash
 npx wrangler login
